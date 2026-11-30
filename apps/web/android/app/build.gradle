@@ -7,8 +7,10 @@ android {
         applicationId "com.privatejournal.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (project.findProperty('appVersionCode') ?: 3).toString().toInteger()
-        versionName (project.findProperty('appVersionName') ?: '2.0.0').toString()
+        def resolvedVersionCode = (project.findProperty('appVersionCode') ?: '3').toString().toInteger()
+        def resolvedVersionName = (project.findProperty('appVersionName') ?: '2.0.0').toString()
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

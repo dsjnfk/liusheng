@@ -104,9 +104,11 @@ jobs:
         run: npm run build:android
 
       - name: 编译 Android Release APK
+        working-directory: apps/web/android
         run: |
-          chmod +x apps/web/android/gradlew
-          ./apps/web/android/gradlew -p apps/web/android assembleRelease \
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          chmod +x ./gradlew
+          ./gradlew assembleRelease \
             -PappVersionCode="${{ steps.ver.outputs.version_code }}" \
             -PappVersionName="${{ steps.ver.outputs.version_name }}" \
             --no-daemon --console=plain
