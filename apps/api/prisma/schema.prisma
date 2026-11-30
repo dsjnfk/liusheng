@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  username String @unique
+  passwordHash String
+  recoveryHash String
+  createdAt DateTime @default(now())
+  sessions Session[]
+  collections Collection[]
+  entries Entry[]
+  media Media[]
+}
+model Session {
+  tokenHash String @id
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  csrf String
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+model Collection {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  title String
+  author String @default("")
+  source String @default("")
+  kind String @default("book")
+  archived Boolean @default(false)
+  quickKey String? @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  entries Entry[]
+  @@index([userId,updatedAt])
+}
+model Entry {
+  id String @id @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  collectionId String @db.Uuid
+  collection Collection @relation(fields:[collectionId], references:[id])
+  date String @db.VarChar(10)
+  progress String @default("")
+  quotes String[]
+  reflection String @default("")
+  version Int @default(1)
+  mutationId String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  media Media[]
+  @@index([userId,date])
+  @@index([collectionId,date])
+}
+model Media {
+  id String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  entryId String? @db.Uuid
+  entry Entry? @relation(fields:[entryId], references:[id], onDelete:SetNull)
+  kind String
+  mime String
+  name String
+  size Int
+  duration Float?
+  transcript String @default("")
+  transcriptLang String @default("")
+  translation String @default("")
+  translationLang String @default("")
+  createdAt DateTime @default(now())
+  @@index([userId,entryId])
+}

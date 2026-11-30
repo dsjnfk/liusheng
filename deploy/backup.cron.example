@@ -1,0 +1,3 @@
+# Linux host: install with crontab -e after adjusting the absolute project path.
+# Runs at 03:15 in the server timezone; errors remain visible in the log.
+15 3 * * * cd /opt/liusheng && /bin/bash scripts/backup.sh >> /opt/liusheng/backups/backup.log 2>&1

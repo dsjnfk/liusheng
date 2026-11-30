@@ -1,0 +1,37 @@
+{
+  "name": "@journal/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "build:mobile": "node ../../scripts/copy-ort.mjs && tsc --noEmit && vite build --mode mobile --outDir dist-mobile",
+    "sync:android": "npm run build:mobile && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.5.1",
+    "@capacitor/app": "^8.1.1",
+    "@capacitor/core": "^8.5.1",
+    "@huggingface/transformers": "^4.3.2",
+    "@journal/shared": "*",
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@tanstack/react-query": "^5.87.1",
+    "fflate": "^0.8.3",
+    "idb": "^8.0.3",
+    "lucide-react": "^0.544.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.9.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.4.3",
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tailwindcss": "^4.1.13",
+    "vite": "^7.3.6"
+  }
+}

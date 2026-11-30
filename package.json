@@ -1,0 +1,38 @@
+{
+  "name": "liusheng-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w @journal/api\" \"npm run dev -w @journal/web\"",
+    "build": "npm run generate -w @journal/api && npm run build -w @journal/web && npm run build -w @journal/api",
+    "typecheck": "tsc --noEmit -p apps/api && tsc --noEmit -p apps/web",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:migrate": "npm run migrate -w @journal/api",
+    "db:local": "tsx scripts/local-db.ts",
+    "start": "npm run start -w @journal/api",
+    "build:android": "npm run sync:android -w @journal/web",
+    "build:preview": "npm run build:mobile -w @journal/web",
+    "preview:v2": "npm exec -w @journal/web -- vite preview --outDir dist-mobile --host 127.0.0.1 --port 4188",
+    "test:mobile": "playwright test --config playwright.mobile.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.2.0",
+    "embedded-postgres": "^17.5.0-beta.15",
+    "prettier": "^3.8.0",
+    "tsx": "^4.20.5",
+    "typescript": "~5.9.2",
+    "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "effect": "^3.20.0",
+    "deepmerge-ts": "^8.0.0",
+    "esbuild": "^0.28.1"
+  }
+}

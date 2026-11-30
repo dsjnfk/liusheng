@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+**/dist
+.local-db
+data
+backups
+package-lock.json
+playwright-report
+test-results
+**/dist-mobile
+**/android

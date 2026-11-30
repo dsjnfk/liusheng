@@ -1,0 +1,185 @@
+name: 自动编译并发布 Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '版本号（例如 2.0.0，不含 v 前缀）'
+        required: false
+        default: '2.0.0'
+      version_code:
+        description: '递增整数 versionCode（留空则自动递增）'
+        required: false
+        default: ''
+      publish_release:
+        description: '同时发布到 GitHub Releases（手机可直接下载）'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 计算版本号
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            RAW_TAG="${{ github.ref_name }}"
+            VERSION_NAME="${RAW_TAG#v}"
+            TAG_NAME="$RAW_TAG"
+            SHOULD_RELEASE="true"
+          else
+            VERSION_NAME="${{ inputs.version_name || '2.0.0' }}"
+            VERSION_NAME="${VERSION_NAME#v}"
+            TAG_NAME="v${VERSION_NAME}"
+            SHOULD_RELEASE="${{ inputs.publish_release }}"
+          fi
+          if [[ -n "${{ inputs.version_code }}" ]]; then
+            VERSION_CODE="${{ inputs.version_code }}"
+          else
+            VERSION_CODE=$((3 + ${{ github.run_number }}))
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "Building versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}, tag=${TAG_NAME}"
+
+      - name: 配置 Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖并运行核心单元测试
+        run: |
+          npm ci
+          npx vitest run tests/domain.test.ts tests/offline-api.test.ts tests/offline-backup.test.ts tests/v2-features.test.ts
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 配置 Android SDK (API 36 & Build Tools 36.0.0)
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 Android Platform 36 与 Build Tools
+        run: yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" >/dev/null
+
+      - name: 缓存 Gradle 依赖
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/web/android/**/*.gradle*', 'apps/web/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: 构建离线 Web 并同步到 Android 工程
+        run: npm run build:android
+
+      - name: 编译 Android Release APK
+        run: |
+          chmod +x apps/web/android/gradlew
+          ./apps/web/android/gradlew -p apps/web/android assembleRelease \
+            -PappVersionCode="${{ steps.ver.outputs.version_code }}" \
+            -PappVersionName="${{ steps.ver.outputs.version_name }}" \
+            --no-daemon --console=plain
+
+      - name: 对齐、签名并校验 APK
+        id: sign
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/36.0.0"
+          UNSIGNED="apps/web/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          ALIGNED="apps/web/android/app/build/outputs/apk/release/app-release-aligned.apk"
+          mkdir -p release-output
+
+          "${BUILD_TOOLS}/zipalign" -P 16 -f 4 "$UNSIGNED" "$ALIGNED"
+
+          KEYSTORE_FILE="$(mktemp)"
+          PASS_FILE="$(mktemp)"
+          trap 'rm -f "$KEYSTORE_FILE" "$PASS_FILE"' EXIT
+
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" ]]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
+            printf '%s\n' "$ANDROID_KEYSTORE_PASSWORD" > "$PASS_FILE"
+            ALIAS="${ANDROID_KEY_ALIAS:-journal}"
+            APK_NAME="liusheng-android-v${{ steps.ver.outputs.version_name }}.apk"
+            SIGN_NOTE="已使用正式发布证书签名，可直接覆盖升级旧版本（保留手机已有日记）。"
+          else
+            rm -f "$KEYSTORE_FILE"
+            keytool -genkeypair -v -keystore "$KEYSTORE_FILE" -storetype PKCS12 \
+              -alias tempkey -keyalg RSA -keysize 2048 -validity 365 \
+              -storepass temp123456 -keypass temp123456 \
+              -dname "CN=Liusheng Temp, OU=Dev, O=Private, C=CN"
+            printf 'temp123456\n' > "$PASS_FILE"
+            ALIAS="tempkey"
+            APK_NAME="liusheng-android-v${{ steps.ver.outputs.version_name }}-testkey.apk"
+            SIGN_NOTE="⚠️ 未检测到正式签名 Secrets，本次使用临时测试签名（覆盖安装需先卸载旧版）。请按 GITHUB_RELEASE.md 配置 ANDROID_KEYSTORE_BASE64 后重新发布。"
+          fi
+
+          APK_PATH="release-output/${APK_NAME}"
+          "${BUILD_TOOLS}/apksigner" sign \
+            --ks "$KEYSTORE_FILE" \
+            --ks-key-alias "$ALIAS" \
+            --ks-pass "file:${PASS_FILE}" \
+            --v4-signing-enabled false \
+            --out "$APK_PATH" \
+            "$ALIGNED"
+
+          "${BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK_PATH"
+
+          SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          echo "${SHA256}  ${APK_NAME}" > "release-output/${APK_NAME}.sha256.txt"
+
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${APK_PATH}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "sign_note=${SIGN_NOTE}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传构建产物 (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: liusheng-apk-v${{ steps.ver.outputs.version_name }}
+          path: release-output/*
+          retention-days: 30
+
+      - name: 发布到 GitHub Releases
+        if: steps.ver.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag_name }}
+          name: 留声 Android v${{ steps.ver.outputs.version_name }}
+          files: |
+            release-output/*.apk
+            release-output/*.sha256.txt
+          body: |
+            ## 留声 Android 离线版 v${{ steps.ver.outputs.version_name }}
+
+            - **应用 ID**：`com.privatejournal.app`
+            - **versionCode**：`${{ steps.ver.outputs.version_code }}`
+            - **安装包**：`${{ steps.sign.outputs.apk_name }}`
+            - **SHA-256**：`${{ steps.sign.outputs.sha256 }}`
+            - **签名状态**：${{ steps.sign.outputs.sign_note }}
+
+            ### 更新安装方式
+            直接点击下方 Assets 中的 `.apk` 下载到安卓手机并安装即可。升级前建议先在应用内「我的 → 导出完整备份」留存一份备份。

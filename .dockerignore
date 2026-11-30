@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+**/dist
+.local-db
+.env
+data
+backups
+test-results
+playwright-report
+.git
+apps/web/android
+**/dist-mobile
+**/.gradle
+**/.signing
+*.jks
+*.keystore

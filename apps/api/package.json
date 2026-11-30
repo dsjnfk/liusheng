@@ -1,0 +1,33 @@
+{
+  "name": "@journal/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "generate": "prisma generate",
+    "migrate": "tsx ../../scripts/migrate.ts",
+    "build": "tsc --noEmit && tsup src/index.ts --format esm --out-dir dist --no-splitting",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/multipart": "^9.2.1",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "^10.1.3",
+    "@journal/shared": "*",
+    "@prisma/client": "6.19.0",
+    "argon2": "^0.44.0",
+    "dotenv": "^17.2.2",
+    "fastify": "^5.6.0",
+    "ffprobe-static": "^3.1.0",
+    "file-type": "^21.0.0",
+    "music-metadata": "^11.9.0",
+    "sharp": "^0.35.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "prisma": "6.19.0",
+    "tsup": "^8.5.0"
+  }
+}
