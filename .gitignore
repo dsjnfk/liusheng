@@ -18,3 +18,4 @@ local.properties
 *.apk
 *.aab
 apps/web/public/ort/
+apps/web/android/app/libs/*.aar

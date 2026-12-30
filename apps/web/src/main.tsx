@@ -240,6 +240,15 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const openVoice = () => {
+      setSettingsTab('voice');
+      setSettings(true);
+    };
+    window.addEventListener('open-voice-settings', openVoice);
+    return () => window.removeEventListener('open-voice-settings', openVoice);
+  }, []);
+
   const logout = async () => {
     try {
       await api('/auth/logout', { method: 'POST' });

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: '版本号（例如 2.0.0，不含 v 前缀）'
+        description: '版本号（例如 2.1.0，不含 v 前缀）'
         required: false
-        default: '2.0.0'
+        default: '2.1.0'
       version_code:
         description: '递增整数 versionCode（留空则自动递增）'
         required: false
@@ -39,7 +39,7 @@ jobs:
             TAG_NAME="$RAW_TAG"
             SHOULD_RELEASE="true"
           else
-            VERSION_NAME="${{ inputs.version_name || '2.0.0' }}"
+            VERSION_NAME="${{ inputs.version_name || '2.1.0' }}"
             VERSION_NAME="${VERSION_NAME#v}"
             TAG_NAME="v${VERSION_NAME}"
             SHOULD_RELEASE="${{ inputs.publish_release }}"
@@ -47,7 +47,7 @@ jobs:
           if [[ -n "${{ inputs.version_code }}" ]]; then
             VERSION_CODE="${{ inputs.version_code }}"
           else
-            VERSION_CODE=$((3 + ${{ github.run_number }}))
+            VERSION_CODE=$((6 + ${{ github.run_number }}))
           fi
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
@@ -64,7 +64,7 @@ jobs:
       - name: 安装依赖并运行核心单元测试
         run: |
           npm ci
-          npx vitest run tests/domain.test.ts tests/offline-api.test.ts tests/offline-backup.test.ts tests/v2-features.test.ts
+          npx vitest run tests/domain.test.ts tests/offline-api.test.ts tests/offline-backup.test.ts tests/v2-features.test.ts tests/v3-native-asr.test.ts
 
       - name: 配置 JDK 21
         uses: actions/setup-java@v4
@@ -89,6 +89,15 @@ jobs:
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
           set -o pipefail
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: 缓存 Sherpa-ONNX Android 引擎 (AAR)
+        uses: actions/cache@v4
+        with:
+          path: apps/web/android/app/libs/sherpa-onnx.aar
+          key: sherpa-onnx-aar-2.0.4-${{ hashFiles('scripts/fetch-sherpa-aar.mjs') }}
+
+      - name: 获取 Sherpa-ONNX Android 原生引擎
+        run: node scripts/fetch-sherpa-aar.mjs
 
       - name: 缓存 Gradle 依赖
         uses: actions/cache@v4
@@ -148,7 +157,7 @@ jobs:
             printf 'temp123456\n' > "$PASS_FILE"
             ALIAS="tempkey"
             APK_NAME="liusheng-android-v${{ steps.ver.outputs.version_name }}-testkey.apk"
-            SIGN_NOTE="⚠️ 未检测到正式签名 Secrets，本次使用临时测试签名（覆盖安装需先卸载旧版）。请按 GITHUB_RELEASE.md 配置 ANDROID_KEYSTORE_BASE64 后重新发布。"
+            SIGN_NOTE="⚠️ 未检测到正式签名 Secrets，本次使用临时测试签名。"
           fi
 
           APK_PATH="release-output/${APK_NAME}"
@@ -189,11 +198,14 @@ jobs:
           body: |
             ## 留声 Android 离线版 v${{ steps.ver.outputs.version_name }}
 
+            - **核心升级**：内置 **Sherpa-ONNX 手机原生离线语音识别引擎**，支持在 App 设置页国内直连（魔搭 ModelScope）一键下载离线语音模型（**74 MB 极轻量中文版** 或 **226 MB SenseVoice 多语种标点版**），下载一次后**永久断网秒转文字**。
             - **应用 ID**：`com.privatejournal.app`
             - **versionCode**：`${{ steps.ver.outputs.version_code }}`
             - **安装包**：`${{ steps.sign.outputs.apk_name }}`
             - **SHA-256**：`${{ steps.sign.outputs.sha256 }}`
             - **签名状态**：${{ steps.sign.outputs.sign_note }}
 
-            ### 更新安装方式
-            直接点击下方 Assets 中的 `.apk` 下载到安卓手机并安装即可。升级前建议先在应用内「我的 → 导出完整备份」留存一份备份。
+            ### 使用步骤
+            1. 点击下方 Assets 中的 `.apk` 下载并直接覆盖安装（原有日记会保留）；
+            2. 打开 App → 左下角 **我的 → 语音转写与翻译** → 选择一个离线模型点击 **「一键下载离线模型」**；
+            3. 下载完成后，在任意录音下方点 **「语音转文字」** 即可纯离线本地识别，并支持继续 **「一键翻译」**。

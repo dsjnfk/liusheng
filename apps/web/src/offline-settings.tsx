@@ -115,9 +115,9 @@ export function OfflineSettings() {
         </p>
       )}
       <p className="caption">
-        离线版 V2.0.0 · 支持录音转写、译文与多段声音
+        离线版 V2.1.0 · 内置手机离线语音转文字（Sherpa-ONNX）与翻译
         <br />
-        备份文件未加密，请保管好，避免发送给他人。
+        备份文件未加密，不包含已下载的语音模型，请妥善保管。
       </p>
       <Modal
         open={!!pending}

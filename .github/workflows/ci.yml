@@ -26,4 +26,4 @@ jobs:
         run: npm run build:preview
 
       - name: 运行单元测试
-        run: npx vitest run tests/domain.test.ts tests/offline-api.test.ts tests/offline-backup.test.ts tests/v2-features.test.ts
+        run: npx vitest run tests/domain.test.ts tests/offline-api.test.ts tests/offline-backup.test.ts tests/v2-features.test.ts tests/v3-native-asr.test.ts

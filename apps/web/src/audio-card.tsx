@@ -17,6 +17,7 @@ import { formatDuration, type Media } from '@journal/shared';
 import { api, downloadBlob, json, mediaBlob, mediaUrl, queryClient } from './lib';
 import {
   TARGET_LANGS,
+  ModelNotInstalledError,
   langLabel,
   loadVoiceAiConfig,
   suggestTargetLang,
@@ -42,8 +43,9 @@ type AudioCardProps = {
   transcriptLang?: string;
   translation?: string;
   translationLang?: string;
-  /** 草稿态传 blob；已保存态传 media，二者至少其一 */
+  /** 草稿态传 blob（以及可选 localBlobId）；已保存态传 media */
   blob?: Blob;
+  localBlobId?: string;
   media?: Media;
   compact?: boolean;
   editableTitle?: boolean;
@@ -74,6 +76,7 @@ export function AudioCard({
   translation = '',
   translationLang = '',
   blob,
+  localBlobId,
   media,
   compact = false,
   editableTitle = false,
@@ -93,6 +96,7 @@ export function AudioCard({
   const [busyTask, setBusyTask] = useState<'transcribe' | 'translate' | 'download' | 'save' | null>(null);
   const [progressText, setProgressText] = useState('');
   const [error, setError] = useState('');
+  const [needModelDownload, setNeedModelDownload] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -158,11 +162,13 @@ export function AudioCard({
 
   const handleTranscribe = async () => {
     setError('');
+    setNeedModelDownload(false);
     setProgressText('准备语音识别…');
     setBusyTask('transcribe');
     try {
       const b = await resolveBlob();
       const res = await transcribeAudioBlob(b, {
+        mediaId: media?.id || localBlobId,
         onProgress: (label) => setProgressText(label),
       });
       setDraftTranscript(res.text);
@@ -171,6 +177,7 @@ export function AudioCard({
       await persistPatch({ transcript: res.text, transcriptLang: res.lang });
       setCollapsed(false);
     } catch (e) {
+      if (e instanceof ModelNotInstalledError) setNeedModelDownload(true);
       setError((e as Error).message);
     } finally {
       setBusyTask(null);
@@ -364,9 +371,21 @@ export function AudioCard({
 
             {progressText && <p className="transcript-progress">{progressText}</p>}
             {error && (
-              <p role="alert" className="transcript-error">
-                {error}
-              </p>
+              <div role="alert" className="transcript-error">
+                <span>{error}</span>
+                {needModelDownload && (
+                  <div className="transcript-error-action">
+                    <button
+                      type="button"
+                      className="chip-btn accent"
+                      onClick={() => window.dispatchEvent(new Event('open-voice-settings'))}
+                    >
+                      <Download size={13} />
+                      去下载手机离线模型（国内直连）
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {editing ? (

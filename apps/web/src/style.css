@@ -2098,3 +2098,87 @@ fieldset {
     transform: rotate(360deg);
   }
 }
+
+/* ================= V3 手机原生离线语音模型管理器样式 ================= */
+
+.transcript-error-action {
+  margin-top: 8px;
+}
+.model-mgr-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #4f5e43;
+  margin-bottom: 10px;
+}
+.model-list {
+  display: grid;
+  gap: 10px;
+}
+.model-card {
+  background: #fcfcf8;
+  border: 1px solid #dfe3d4;
+  border-radius: 8px;
+  padding: 12px 13px;
+}
+.model-card.selected {
+  border-color: var(--color-moss);
+  background: #f5f7ee;
+}
+.model-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #3a4633;
+  margin-bottom: 4px;
+}
+.model-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #e8ecde;
+  color: #6b765f;
+}
+.model-badge.ready {
+  background: #dde8d2;
+  color: #3e5b2c;
+  font-weight: 500;
+}
+.model-card .caption {
+  margin: 0;
+}
+.model-progress {
+  margin-top: 10px;
+}
+.progress-track {
+  height: 7px;
+  border-radius: 99px;
+  background: #e4e8da;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--color-moss);
+  border-radius: 99px;
+  transition: width 0.2s ease;
+}
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #667358;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}
+.model-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

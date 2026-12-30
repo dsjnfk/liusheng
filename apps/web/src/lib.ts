@@ -82,6 +82,7 @@ export type Attachment = {
   kind: 'image' | 'audio';
   name: string;
   blob?: Blob;
+  localBlobId?: string;
   duration?: number | null;
   transcript?: string;
   transcriptLang?: string;

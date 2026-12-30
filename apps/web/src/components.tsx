@@ -151,6 +151,7 @@ export function AttachmentPreview({
           translation={item.translation ?? item.media?.translation}
           translationLang={item.translationLang ?? item.media?.translationLang}
           blob={item.blob}
+          localBlobId={item.localBlobId}
           media={item.media}
           editableTitle={Boolean(onUpdate)}
           onUpdate={onUpdate}
@@ -567,16 +568,19 @@ export function Recorder({
 
           {state === 'idle' && (
             <div className="recorder-options">
-              <label className="checkbox-row compact-check">
-                <input
-                  type="checkbox"
-                  checked={liveEnabled}
-                  disabled={!supportsLiveSpeech()}
-                  onChange={(e) => setLiveEnabled(e.target.checked)}
-                />
-                <Captions size={14} />
-                <span>边录边转文字</span>
-              </label>
+              {supportsLiveSpeech() ? (
+                <label className="checkbox-row compact-check">
+                  <input
+                    type="checkbox"
+                    checked={liveEnabled}
+                    onChange={(e) => setLiveEnabled(e.target.checked)}
+                  />
+                  <Captions size={14} />
+                  <span>边录边转文字</span>
+                </label>
+              ) : (
+                <span className="caption">录完后在下方一键离线转文字</span>
+              )}
               <select
                 aria-label="录音语言"
                 value={speechLang}

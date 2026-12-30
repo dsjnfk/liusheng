@@ -1,12 +1,22 @@
-/** 语音转文字（实时 Web Speech / 本地 Whisper / 自定义 API）与多语言翻译引擎 */
+/** 语音转文字（安卓原生 Sherpa-ONNX / 实时 Web Speech / 桌面本地 Whisper / 自定义 API）与多语言翻译引擎 */
+import { native } from './offline-storage';
+import {
+  ModelNotInstalledError,
+  type NativeModelId,
+  transcribeWithNativeAsr,
+} from './native-asr';
 
-export type AsrEngine = 'local-whisper' | 'api';
+export { ModelNotInstalledError } from './native-asr';
+export type { NativeModelId } from './native-asr';
+
+export type AsrEngine = 'native-offline' | 'local-whisper' | 'api';
 export type TranslateEngine = 'free' | 'api';
 
 export type VoiceAiConfig = {
   speechLang: string;
   autoLiveTranscribe: boolean;
   asrEngine: AsrEngine;
+  nativeModelId: NativeModelId;
   whisperModel: 'Xenova/whisper-tiny' | 'Xenova/whisper-base';
   hfMirror: string;
   apiBaseUrl: string;
@@ -66,7 +76,8 @@ export const AI_PRESETS = [
 export const DEFAULT_VOICE_AI_CONFIG: VoiceAiConfig = {
   speechLang: 'zh-CN',
   autoLiveTranscribe: true,
-  asrEngine: 'local-whisper',
+  asrEngine: native ? 'native-offline' : 'local-whisper',
+  nativeModelId: 'sensevoice-int8',
   whisperModel: 'Xenova/whisper-tiny',
   hfMirror: 'https://huggingface.co',
   apiBaseUrl: 'https://api.siliconflow.cn/v1',
@@ -84,9 +95,15 @@ export function loadVoiceAiConfig(): VoiceAiConfig {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return { ...DEFAULT_VOICE_AI_CONFIG };
     const merged = { ...DEFAULT_VOICE_AI_CONFIG, ...JSON.parse(raw) } as VoiceAiConfig;
-    // hf-mirror.com redirects without CORS headers in browsers; auto-migrate to huggingface.co.
     if (!merged.hfMirror || merged.hfMirror.includes('hf-mirror.com')) {
       merged.hfMirror = 'https://huggingface.co';
+    }
+    // On Android APK, migrate legacy browser-WASM default to native Sherpa-ONNX offline engine.
+    if (native && merged.asrEngine === 'local-whisper') {
+      merged.asrEngine = 'native-offline';
+    }
+    if (!native && merged.asrEngine === 'native-offline') {
+      merged.asrEngine = 'local-whisper';
     }
     return merged;
   } catch {
@@ -133,7 +150,7 @@ function getSpeechCtor(): BrowserSpeechCtor | null {
 }
 
 export function supportsLiveSpeech() {
-  return typeof window !== 'undefined' && !!getSpeechCtor();
+  return typeof window !== 'undefined' && !native && !!getSpeechCtor();
 }
 
 export type LiveTranscriber = {
@@ -193,7 +210,6 @@ export function createLiveTranscriber(
         interimText = '';
         callbacks.onUpdate(finalParts.join(''), '');
       }
-      // Chromium pauses continuous recognition after ~60s; restart while still recording.
       if (active && !paused) setTimeout(boot, 180);
     };
     rec = instance;
@@ -207,7 +223,7 @@ export function createLiveTranscriber(
   return {
     start() {
       if (!Ctor) {
-        callbacks.onHint?.('当前浏览器不支持实时识别，录完后可点击「语音转文字」识别');
+        callbacks.onHint?.('录完后点击下方「语音转文字」即可离线转写');
         return;
       }
       active = true;
@@ -239,8 +255,8 @@ export function createLiveTranscriber(
   };
 }
 
-/** 将任意音频 Blob 解码并重采样为 16kHz 单声道 Float32Array，供本地 Whisper 模型使用 */
-async function decodeAudioTo16kMono(blob: Blob): Promise<Float32Array> {
+/** 将任意音频 Blob 解码并重采样为 16kHz 单声道 Float32Array */
+export async function decodeAudioTo16kMono(blob: Blob): Promise<Float32Array> {
   const bytes = await blob.arrayBuffer();
   const ctx = new AudioContext();
   try {
@@ -322,15 +338,16 @@ async function transcribeWithLocalWhisper(
 async function transcribeWithApi(blob: Blob, cfg: VoiceAiConfig, langCode: string): Promise<string> {
   if (!cfg.apiKey.trim()) throw new Error('请先在「设置 → 语音转写与翻译」中填写语音识别 API Key');
   const base = cfg.apiBaseUrl.replace(/\/+$/, '');
-  const ext = blob.type.includes('mp4') || blob.type.includes('m4a')
-    ? 'm4a'
-    : blob.type.includes('mpeg')
-      ? 'mp3'
-      : blob.type.includes('wav')
-        ? 'wav'
-        : blob.type.includes('ogg')
-          ? 'ogg'
-          : 'webm';
+  const ext =
+    blob.type.includes('mp4') || blob.type.includes('m4a')
+      ? 'm4a'
+      : blob.type.includes('mpeg')
+        ? 'mp3'
+        : blob.type.includes('wav')
+          ? 'wav'
+          : blob.type.includes('ogg')
+            ? 'ogg'
+            : 'webm';
   const form = new FormData();
   form.append('file', blob, `recording.${ext}`);
   form.append('model', cfg.asrModel || 'whisper-1');
@@ -351,10 +368,11 @@ async function transcribeWithApi(blob: Blob, cfg: VoiceAiConfig, langCode: strin
   }
 }
 
-/** 对录音或上传的音频文件执行语音转文字（支持本地 Whisper 或自定义 API） */
+/** 对录音或上传的音频文件执行语音转文字（手机原生 Sherpa-ONNX / 桌面 Whisper / 自定义 API） */
 export async function transcribeAudioBlob(
   blob: Blob,
   options: {
+    mediaId?: string;
     lang?: string;
     engine?: AsrEngine;
     onProgress?: (label: string, percent?: number) => void;
@@ -363,10 +381,23 @@ export async function transcribeAudioBlob(
   const cfg = loadVoiceAiConfig();
   const lang = options.lang || cfg.speechLang;
   const engine = options.engine || cfg.asrEngine;
-  const text =
-    engine === 'api'
-      ? await transcribeWithApi(blob, cfg, lang)
-      : await transcribeWithLocalWhisper(blob, cfg, lang, options.onProgress);
+
+  let text = '';
+  if (engine === 'api') {
+    text = await transcribeWithApi(blob, cfg, lang);
+  } else if (engine === 'native-offline' && native) {
+    text = await transcribeWithNativeAsr({
+      mediaId: options.mediaId,
+      blob,
+      decodeTo16k: decodeAudioTo16kMono,
+      modelId: cfg.nativeModelId,
+      language: lang,
+      onProgress: (label) => options.onProgress?.(label),
+    });
+  } else {
+    text = await transcribeWithLocalWhisper(blob, cfg, lang, options.onProgress);
+  }
+
   if (!text) throw new Error('未识别到清晰人声，可以靠近麦克风重试或手动补充文字');
   return { text, lang };
 }
@@ -450,7 +481,11 @@ export async function translateText(
   const trimmed = text.trim();
   if (!trimmed) throw new Error('请先完成语音转文字或输入要翻译的内容');
   const cfg = loadVoiceAiConfig();
-  const src = sourceLang ? (sourceLang.startsWith('zh') ? 'zh-CN' : sourceLang.split('-')[0]) : detectTextLang(trimmed);
+  const src = sourceLang
+    ? sourceLang.startsWith('zh')
+      ? 'zh-CN'
+      : sourceLang.split('-')[0]
+    : detectTextLang(trimmed);
   if (src === targetLang) {
     return { translation: trimmed, targetLang };
   }
